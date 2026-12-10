@@ -1,0 +1,11 @@
+# Security and privacy
+
+DualCodex delegates browser sign-in, device-code sign-in, token refresh, and sign-out to the installed Codex CLI. On macOS, the default `keyring` mode uses native Keychain storage bound to the canonical profile home path. The Linux default also uses the native keyring. Choose `--credentials file` only when necessary. It uses Codex's own `auth.json` within the private profile directory. [Codex authentication](https://learn.chatgpt.com/docs/auth#credential-storage) · [Codex credential storage implementation](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/login/src/auth/storage.rs)
+
+DualCodex never reads or copies OAuth bearer tokens. It records hashes of the official account identity fields to help detect sign-in with a different account in an existing home. Managed processes filter inherited authentication and state overrides such as `CODEX_ACCESS_TOKEN`, `OPENAI_API_KEY`, and `CODEX_SQLITE_HOME`. User-selected custom providers and MCP servers still run under Codex's rules. Trust the Codex executable, templates, and any remote providers or tools you configure.
+
+The state and profile directories have mode 0700. The database, backup files, and checkpoint exports use mode 0600. Native Codex manages its own files inside each profile home. Database backups contain account names, bindings, settings, and cached usage. Treat checkpoints as sensitive text. They can include paths, project notes, instructions, and conversation snippets. Review them before sending or sharing. The checkpoint capture only collects fields selected by the user, bounded Git status, and limited native text excerpts. It excludes raw logs, tool output, binary data, and attachments. The wrapper reports sanitized errors and has no telemetry or account-management log containing credentials.
+
+Removal invokes native sign-out for the specified profile and clears its cached usage. The retired history directory stays intact. Uninstall only removes the wrapper executable and its package. To retire a profile and revoke its saved sign-in, run `dualcodex remove` before package removal.
+
+The project is for accounts you own and are authorized to use. Account selection is manual and each account retains its own limits. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/)

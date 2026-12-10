@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dualcodex"
+version = "1.0.0"
+description = "Manage separate ChatGPT sign-ins around the native Codex CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["tomlkit>=0.13,<1"]
+classifiers = [
+  "Environment :: Console",
+  "Operating System :: MacOS :: MacOS X",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+]
+
+[project.scripts]
+dualcodex = "dualcodex.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dualcodex"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/README.md", "/install.sh", "/uninstall.sh", "/pyproject.toml"]
