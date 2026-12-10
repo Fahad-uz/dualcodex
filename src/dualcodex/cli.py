@@ -10,35 +10,35 @@ from pathlib import Path
 from . import __version__
 from .errors import DualCodexError
 
-HELP = """DualCodex manages separate ChatGPT sign-ins for the official Codex CLI.
+HELP = """Terminal Profile Handoff manages separate ChatGPT sign-ins for Codex CLI.
 
-  dualcodex [CODEX ARGS]          Launch native Codex for the selected account
-  dualcodex setup [NAME]          Configure the first account
-  dualcodex add NAME              Register another account with official sign-in
-  dualcodex login NAME            Reconnect a registered account
-  dualcodex accounts              List accounts and the selection
-  dualcodex switch NAME           Explicitly change the selected account
-  dualcodex rename NAME NEW       Change an account label
-  dualcodex remove NAME           Sign out and retire a profile
-  dualcodex status                Display selection and configuration
-  dualcodex usage                 Show usage for all accounts
-  dualcodex sessions              List sessions in the selected profile
-  dualcodex resume [CODEX ARGS]    Open the native resume picker or resume a session
-  dualcodex checkpoint            Save or inspect a project checkpoint
-  dualcodex start [CODEX ARGS]     Forward all arguments to native Codex
-  dualcodex start --checkpoint    Start a new session with approved project context
-  dualcodex doctor                Diagnose the local setup
-  dualcodex config                Read or change wrapper settings
-  dualcodex update SOURCE         Install a trusted new wrapper build
-  dualcodex help [COMMAND]        Show command help
+  terminal-profile-handoff [CODEX ARGS]          Launch native Codex for the selected account
+  terminal-profile-handoff setup [NAME]          Configure the first account
+  terminal-profile-handoff add NAME              Register another account with official sign-in
+  terminal-profile-handoff login NAME            Reconnect a registered account
+  terminal-profile-handoff accounts              List accounts and the selection
+  terminal-profile-handoff switch NAME           Explicitly change the selected account
+  terminal-profile-handoff rename NAME NEW       Change an account label
+  terminal-profile-handoff remove NAME           Sign out and retire a profile
+  terminal-profile-handoff status                Display selection and configuration
+  terminal-profile-handoff usage                 Show usage for all accounts
+  terminal-profile-handoff sessions              List sessions in the selected profile
+  terminal-profile-handoff resume [CODEX ARGS]    Open the native resume picker or resume a session
+  terminal-profile-handoff checkpoint            Save or inspect a project checkpoint
+  terminal-profile-handoff start [CODEX ARGS]     Forward all arguments to native Codex
+  terminal-profile-handoff start --checkpoint    Start a new session with approved project context
+  terminal-profile-handoff doctor                Diagnose the local setup
+  terminal-profile-handoff config                Read or change wrapper settings
+  terminal-profile-handoff update SOURCE         Install a verified local wrapper build
+  terminal-profile-handoff help [COMMAND]        Show command help
 
-Use dualcodex start --help for the native Codex flags.
+Use terminal-profile-handoff start --help for the native Codex flags.
 """
 
 
 def parser(command, description):
     return argparse.ArgumentParser(
-        prog=f"dualcodex {command}", description=description, allow_abbrev=False
+        prog=f"terminal-profile-handoff {command}", description=description, allow_abbrev=False
     )
 
 
@@ -60,7 +60,7 @@ def integer_between(low, high):
 def template_args(p):
     group = p.add_mutually_exclusive_group()
     group.add_argument(
-        "--template", type=Path, help="Native Codex home to copy configuration from"
+        "--template", type=Path, help="Review and copy supported display preferences from a native Codex home"
     )
     group.add_argument(
         "--clean", action="store_true", help="Use a fresh native configuration"
@@ -240,10 +240,9 @@ def definitions(command, args):
         )
         p.add_argument("--json", action="store_true")
     elif command == "update":
-        p = parser(command, "Install a trusted DualCodex build through uv.")
-        p.add_argument(
-            "source", type=Path, help="Local DualCodex source directory or wheel"
-        )
+        p = parser(command, "Install a verified local wrapper build through uv.")
+        p.add_argument("source", type=Path, help="Trusted source checkout or local wheel")
+        p.add_argument("--sha256", help="Verified SHA-256 digest, required for a wheel")
     else:
         raise DualCodexError(
             f"No wrapper command named {command!r}. See dualcodex help."
@@ -278,13 +277,19 @@ def confirm(message, *, approved):
         raise DualCodexError("Cancelled.")
 
 
-def default_template(options):
-    if options.clean:
+def review_template(options):
+    if options.template is None:
         return None
-    if options.template is not None:
-        return options.template
-    native_home = Path.home() / ".codex"
-    return native_home if native_home.is_dir() else None
+    from .accounts import template_preferences
+
+    if not sys.stdin.isatty():
+        raise DualCodexError("Review template preferences in an interactive terminal.")
+    preferences = template_preferences(options.template)
+    if not preferences:
+        raise DualCodexError("The template has no supported display preferences. Use --clean.")
+    print(json.dumps({"tui": preferences}, indent=2), flush=True)
+    confirm("Copy these display preferences into the profile?", approved=False)
+    return preferences
 
 
 def emit(value, json_output):
@@ -301,7 +306,7 @@ def emit(value, json_output):
 
 
 def account_commands(command, options, store, native):
-    from .accounts import Accounts
+    from .accounts import Accounts, READY_MARKER
 
     accounts = Accounts(store, native)
     if command in ("setup", "add"):
@@ -317,15 +322,18 @@ def account_commands(command, options, store, native):
         accounts.add(
             name,
             options.credentials,
-            default_template(options),
+            review_template(options),
             device=options.device_auth,
         )
         if command == "setup":
             print(f"To select this account, run dualcodex switch {shlex.quote(name)}")
     elif command == "login":
+        profile = store.find(options.name)
+        if options.template and (store.home(profile) / READY_MARKER).is_file():
+            raise DualCodexError("This profile is already provisioned. Edit its own display settings.")
         accounts.login(
-            store.find(options.name),
-            default_template(options),
+            profile,
+            review_template(options),
             device=options.device_auth,
             verify=options.verify,
         )
@@ -517,7 +525,7 @@ def session_command(options, store, native):
 
 
 def checkpoint_command(options, store, native):
-    from .continuity import handover_prompt, load_checkpoint, save_checkpoint
+    from .continuity import load_checkpoint, review_text, save_checkpoint
     from .presentation import terminal_text
 
     if options.action == "show":
@@ -525,7 +533,7 @@ def checkpoint_command(options, store, native):
         print(f"Working directory  {terminal_text(checkpoint['working_directory'])}\n")
         print(
             "\n".join(
-                terminal_text(line) for line in handover_prompt(checkpoint).splitlines()
+                terminal_text(line) for line in review_text(checkpoint).splitlines()
             )
         )
         return
@@ -549,48 +557,38 @@ def checkpoint_command(options, store, native):
     print(f"Saved checkpoint at {terminal_text(path)}")
 
 
-def import_checkpoint(args, store, native):
-    from .continuity import handover_prompt, load_checkpoint
+def review_checkpoint(args, store, native):
+    from .accounts import verified_account
+    from .continuity import load_checkpoint, review_text
     from .presentation import terminal_text
+    from .rpc import profile_connection
 
-    p = parser(
-        "start --checkpoint",
-        "Start a new native session with approved checkpoint context.",
-    )
+    p = parser("start --checkpoint", "Review a project checkpoint locally.")
     p.add_argument("path", type=Path)
-    p.add_argument(
-        "--approve",
-        action="store_true",
-        help="Confirm sending the reviewed context to the selected account",
-    )
-    p.add_argument(
-        "--cd", type=Path, help="Use a different working directory for the new session"
-    )
+    p.add_argument("--approve", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--cd", type=Path, help="Independently choose the intended project directory")
     options = p.parse_args(args)
-    source = load_checkpoint(options.path)
-    profile = store.selected()
-    original = Path(source["working_directory"]).expanduser()
-    if options.cd is None and not original.is_absolute():
-        raise DualCodexError("Supply the intended project directory with --cd.")
-    cwd = (options.cd or original).expanduser().resolve()
+    if options.approve:
+        raise DualCodexError("Automatic checkpoint submission has been removed. Review locally with --cd DIR.")
+    if options.cd is None:
+        raise DualCodexError("Choose the intended project directory with --cd DIR.")
+    cwd = options.cd.expanduser().resolve()
     if not cwd.is_dir():
-        raise DualCodexError(
-            "The checkpoint working directory is missing. Supply --cd DIR."
-        )
-    message = handover_prompt(source)
-    if not options.approve:
-        print(f"Working directory  {terminal_text(cwd)}\n")
-        print("\n".join(terminal_text(line) for line in message.splitlines()))
-        confirm(
-            f"Send this context to {profile.name} in a new Codex session?",
-            approved=False,
-        )
-    native.launch(
-        profile,
-        ["--", message],
-        cwd=cwd,
-        action="Starting a new session with imported context",
-    )
+        raise DualCodexError("Supply an existing project directory with --cd DIR.")
+
+    profile = store.selected()
+    with (
+        native.lock(profile, exclusive=True, ready=True) as (current, _),
+        profile_connection(native, current) as client,
+    ):
+        verified_account(client, current)
+
+    source = load_checkpoint(options.path)
+    print(f"Local review for {current.name} in {terminal_text(cwd)}")
+    print("Start Codex separately after checking the workspace in the native client.")
+    print("Share only a summary you are authorized to submit.")
+    lines = review_text(source, notes_only=True).splitlines()
+    print("\n".join(terminal_text(line) for line in lines))
 
 
 def dispatch(argv):
@@ -607,7 +605,7 @@ def dispatch(argv):
     else:
         command, args = argv[0], argv[1:]
     if command in ("--version", "-V"):
-        print(f"dualcodex {__version__}")
+        print(f"terminal-profile-handoff {__version__}")
         return
     if command in ("help", "-h", "--help"):
         if not args:
@@ -642,7 +640,7 @@ def dispatch(argv):
     store = Store(root)
     native = Native(store, launch_umask=launch_umask)
     if command == "start" and args[:1] == ["--checkpoint"]:
-        return import_checkpoint(args[1:], store, native)
+        return review_checkpoint(args[1:], store, native)
     if command in ("start", "resume"):
         forwarded = ["resume", *args] if command == "resume" else args
         if args in (["--help"], ["-h"], ["--version"], ["-V"]):
@@ -669,7 +667,7 @@ def dispatch(argv):
     elif command == "update":
         from .update import update
 
-        update(store, options.source)
+        update(store, options.source, expected_digest=options.sha256)
 
 
 def main():

@@ -110,11 +110,11 @@ class NativeTests(unittest.TestCase):
         self.original.mkdir(mode=0o700)
         self.home = self.store.profiles_root / "0123456789abcde0"
         self.home.mkdir(mode=0o700)
-        prepare(self.home, "keyring", None)
+        prepare(self.home, "file", None)
         with self.store.transaction(write=True) as db:
             # Supply a ready fixture profile to test the real CLI without any personal sign-in.
             db.execute(
-                "INSERT INTO profiles VALUES (?, 'Fixture', 'keyring', 'ready', NULL, NULL)",
+                "INSERT INTO profiles VALUES (?, 'Fixture', 'file', 'ready', NULL, NULL)",
                 (self.home.name,),
             )
             db.execute(
@@ -129,10 +129,20 @@ class NativeTests(unittest.TestCase):
             "TERM": "xterm-256color",
         }
 
-    def wrapper(self, *args):
+    def wrapper(self, *args, code=0):
+        return self.run_command(
+            [sys.executable, "-m", "dualcodex.cli", *args], self.env, code=code
+        )
+
+    def native_command(self, *args):
+        return self.run_command(
+            [self.native.binary(), *args], {**self.env, "CODEX_HOME": str(self.home)}
+        )
+
+    def run_command(self, args, env, *, code=0):
         process = subprocess.run(
-            [sys.executable, "-m", "dualcodex.cli", *args],
-            env=self.env,
+            args,
+            env=env,
             cwd=self.project,
             stdin=subprocess.DEVNULL,
             text=True,
@@ -140,7 +150,7 @@ class NativeTests(unittest.TestCase):
             timeout=30,
             check=False,
         )
-        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(process.returncode, code, process.stderr)
         return process.stdout
 
     def check_interactive_resume(self, session):
@@ -148,16 +158,14 @@ class NativeTests(unittest.TestCase):
         if pid == 0:
             os.chdir(self.project)
             args = [
-                sys.executable,
-                "-m",
-                "dualcodex.cli",
+                self.native.binary(),
                 "resume",
                 session,
                 "--no-daemon",
                 "--no-alt-screen",
                 "--include-non-interactive",
             ]
-            os.execve(sys.executable, args, self.env)
+            os.execve(args[0], args, {**self.env, "CODEX_HOME": str(self.home)})
         output = bytearray()
         expected = b"Second native fixture prompt."
         status = None
@@ -201,6 +209,7 @@ class NativeTests(unittest.TestCase):
             json.loads(self.wrapper("doctor", "--json"))["codex_version"], version
         )
         self.assertIn("Codex CLI", self.wrapper("start", "--help"))
+        self.wrapper("start", code=1)
         self.assertEqual(list(self.original.iterdir()), [])
         with connection(self.native, self.home, timeout=6) as client:
             account = client.request("account/read", {"refreshToken": False})
@@ -227,7 +236,7 @@ class NativeTests(unittest.TestCase):
         (skill / "SKILL.md").write_text(
             "---\nname: local-fixture\ndescription: Demonstrates fixture discovery.\n---\nStay local.\n"
         )
-        output = self.wrapper("start", "mcp", "list", "--json")
+        output = self.native_command("mcp", "list", "--json")
         self.assertIn("fixture", output)
         market = self.base / "marketplace"
         manifest = market / ".agents/plugins/marketplace.json"
@@ -252,12 +261,12 @@ class NativeTests(unittest.TestCase):
                 {"name": "fixture-plugin", "version": "1.0.0", "description": "Fixture"}
             )
         )
-        self.wrapper("start", "plugin", "marketplace", "add", str(market), "--json")
-        self.wrapper(
-            "start", "plugin", "add", "fixture-plugin@fixture-market", "--json"
+        self.native_command("plugin", "marketplace", "add", str(market), "--json")
+        self.native_command(
+            "plugin", "add", "fixture-plugin@fixture-market", "--json"
         )
-        installed = self.wrapper(
-            "start", "plugin", "list", "--marketplace", "fixture-market", "--json"
+        installed = self.native_command(
+            "plugin", "list", "--marketplace", "fixture-market", "--json"
         )
         self.assertIn("fixture-plugin", installed)
         with connection(self.native, self.home, timeout=6) as client:
@@ -283,15 +292,13 @@ requires_openai_auth = false
 request_max_retries = 0
 stream_max_retries = 0
 """)
-            initial = self.wrapper(
-                "start",
+            initial = self.native_command(
                 "exec",
                 "--json",
                 "--skip-git-repo-check",
                 "First native fixture prompt.",
             )
-            resumed = self.wrapper(
-                "start",
+            resumed = self.native_command(
                 "exec",
                 "resume",
                 "--last",

@@ -1,9 +1,11 @@
 import json
 import os
+import errno
 import pty
 import select
 import shlex
 import signal
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -30,8 +32,11 @@ class CommandTests(unittest.TestCase):
         self.original.mkdir()
         self.original_sentinel = self.original / "native-history"
         self.original_sentinel.write_text("original stays intact")
+        user_home = self.base / "home"
+        user_home.mkdir()
         self.env = {
             **os.environ,
+            "HOME": str(user_home),
             "DUALCODEX_HOME": str(self.root),
             "CODEX_HOME": str(self.original),
             "DUAL_TEST_TRACE": str(self.trace),
@@ -315,44 +320,61 @@ class CommandTests(unittest.TestCase):
             finally:
                 process.terminate()
 
-    def test_template_preserves_mcp_skills_plugins_and_native_config(self):
-        source = self.original
+    def test_only_reviewed_display_preferences_are_imported(self):
+        source = Path(self.env["HOME"]) / ".codex"
+        source.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, source)
         (source / "config.toml").write_text(
-            'model = "test-model"\napproval_policy = "on-request"\n'
-            'sandbox_mode = "read-only"\ncli_auth_credentials_store = "auto"\n'
-            'sqlite_home = "/tmp/shared"\n[mcp_servers.local]\ncommand = "local-tool"\n'
-            '[plugins."example@local"]\nenabled = true\n'
+            'model = "test-model"\n[mcp_servers.local]\ncommand = "local-tool"\n'
+            '[mcp_servers.local.env]\nFIXTURE = "private sentinel"\n'
+            '[tui]\nanimations = false\nshow_tooltips = "wrong type"\n'
         )
-        (source / "dev.config.toml").write_text('model = "profile-model"\n')
+        (source / "hooks.json").write_text("{}")
         (source / "auth.json").write_text("credential sentinel")
-        (source / "AGENTS.md").write_text("project guidance")
-        plugin = source / "plugins/cache/local/example/1.0"
-        plugin.mkdir(parents=True)
-        (plugin / "plugin.json").write_text("{}")
-        skill = source / "skills/example"
-        skill.mkdir(parents=True)
-        (skill / "SKILL.md").write_text("skill data")
-        (skill / "bad-link").symlink_to(source / "auth.json")
-        self.connect("Main", "main", extra=("--template", str(source)))
-        home = Path(self.accounts()["Main"]["home"])
-        settings = tomllib.loads((home / "config.toml").read_text())
-        self.assertEqual(settings["cli_auth_credentials_store"], "keyring")
-        self.assertEqual(settings["approval_policy"], "on-request")
-        self.assertEqual(settings["sandbox_mode"], "read-only")
-        self.assertEqual(settings["mcp_servers"]["local"]["command"], "local-tool")
-        self.assertTrue(settings["plugins"]["example@local"]["enabled"])
-        self.assertNotIn("sqlite_home", settings)
-        self.assertEqual((home / "skills/example/SKILL.md").read_text(), "skill data")
-        self.assertEqual((home / "AGENTS.md").read_text(), "project guidance")
-        self.assertTrue(
-            (home / "plugins/cache/local/example/1.0/plugin.json").is_file()
+
+        self.connect("Main", "main", setup=True, extra=())
+        first = Path(self.accounts()["Main"]["home"])
+        self.assertEqual(
+            tomllib.loads((first / "config.toml").read_text()),
+            {"cli_auth_credentials_store": "keyring", "forced_login_method": "chatgpt"},
         )
-        self.assertTrue((home / "dev.config.toml").is_file())
+        self.call("add", "Other", "--template", str(source), code=1)
+        self.assertNotIn("Other", self.accounts())
+
+        pid, master = pty.fork()
+        if pid == 0:
+            env = {**self.env, "DUAL_TEST_ACCOUNT": "other"}
+            os.execve(sys.executable, [*self.cmd, "add", "Other", "--template", str(source)], env)
+        try:
+            output = bytearray()
+            deadline = time.monotonic() + 10
+            while b"[y/N]" not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]:
+                    output.extend(os.read(master, 4096))
+            self.assertIn(b"[y/N]", output)
+            self.assertIn(b'"animations": false', output)
+            self.assertNotIn(b"private sentinel", output)
+            os.write(master, b"y\n")
+            while select.select([master], [], [], 0.1)[0]:
+                try:
+                    if not os.read(master, 4096):
+                        break
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+            self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), 0)
+        finally:
+            os.close(master)
+        home = Path(self.accounts()["Other"]["home"])
+        settings = tomllib.loads((home / "config.toml").read_text())
+        self.assertEqual(settings["tui"], {"animations": False})
+        self.assertNotIn("mcp_servers", settings)
+        self.assertFalse((home / "hooks.json").exists())
         self.assertFalse((home / "auth.json").exists())
-        self.assertFalse((home / "skills/example/bad-link").exists())
         self.assertEqual((source / "auth.json").read_text(), "credential sentinel")
 
-    def test_sessions_checkpoint_and_explicit_import(self):
+    def test_sessions_checkpoint_and_local_review(self):
         self.connect_two()
         data = self.read_json("sessions")
         self.assertEqual(data["sessions"][0]["id"], SESSION_ID)
@@ -384,14 +406,33 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
         self.call("start", "--checkpoint", str(destination), code=1)
         self.call("switch", "Secondary")
-        self.call("start", "--checkpoint", str(destination), "--approve", code=17)
-        launch = self.events()[-1]
-        self.assertIn("Add validation", launch["launch"][1])
-        self.assertEqual(launch["launch"][0], "--")
-        self.assertEqual(launch["cwd"], str(self.project.resolve()))
-        self.assertEqual(launch["home"], self.accounts()["Secondary"]["home"])
+        self.call("start", "--checkpoint", str(destination), "--approve", code=1)
+        output, _ = self.call("start", "--checkpoint", str(destination), "--cd", str(self.base))
+        self.assertIn("Add validation", output)
+        self.assertIn(str(self.base.resolve()), output)
+        self.assertIn("Secondary", output)
+        self.assertNotIn("Implemented the project skeleton", output)
+        self.assertNotIn("Check test coverage", output)
+        self.assertFalse(any("launch" in event for event in self.events()))
         self.call("checkpoint", "--output", str(destination), code=1)
         self.assertEqual(destination.read_text(), saved)
+
+    def test_launch_and_checkpoint_review_require_the_registered_identity(self):
+        self.connect_two()
+        self.call("start", code=17)
+        checkpoint = self.base / "checkpoint.json"
+        self.call("checkpoint", "--output", str(checkpoint))
+        home = Path(self.accounts()["Main"]["home"])
+        (home / ".mock-identity").write_text("different")
+        for args in (
+            ["start"], ["resume", "--last"],
+            ["start", "--checkpoint", str(checkpoint), "--cd", str(self.project)],
+        ):
+            with self.subTest(args=args):
+                output, error = self.call(*args, code=1)
+                self.assertIn("stored sign-in does not match", error)
+                self.assertNotIn("Local review", output)
+        self.assertEqual(sum("launch" in event for event in self.events()), 1)
 
     def test_failed_authentication_identity_mismatch_and_recovery(self):
         self.call("setup", "Main", "--clean", env={"DUAL_TEST_LOGIN_FAIL": "1"}, code=1)

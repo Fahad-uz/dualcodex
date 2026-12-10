@@ -1,11 +1,22 @@
 # Security and privacy
 
-DualCodex delegates browser sign-in, device-code sign-in, token refresh, and sign-out to the installed Codex CLI. On macOS, the default `keyring` mode uses native Keychain storage bound to the canonical profile home path. The Linux default also uses the native keyring. Choose `--credentials file` only when necessary. It uses Codex's own `auth.json` within the private profile directory. [Codex authentication](https://learn.chatgpt.com/docs/auth#credential-storage) · [Codex credential storage implementation](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/login/src/auth/storage.rs)
+The wrapper uses native Codex sign-in and sign-out and leaves token refresh and storage to Codex. Use the OS credential store where available. File-backed sign-in stores native `auth.json` inside the private profile directory. The wrapper compares a digest of the account identity before managed launches, usage reads, session listing, and managed checkpoint review. A missing or mismatched identity stops the operation. A local profile separates state within a single OS account. Native sandboxing and organization policies govern what the agent can access.
 
-DualCodex never reads or copies OAuth bearer tokens. It records hashes of the official account identity fields to help detect sign-in with a different account in an existing home. Managed processes filter inherited authentication and state overrides such as `CODEX_ACCESS_TOKEN`, `OPENAI_API_KEY`, and `CODEX_SQLITE_HOME`. User-selected custom providers and MCP servers still run under Codex's rules. Trust the Codex executable, templates, and any remote providers or tools you configure.
+New profiles start clean. Explicit templates copy only the reviewed Boolean display preferences `tui.animations` and `tui.show_tooltips`. Set up integrations separately in the destination profile. Existing profiles can contain configurations copied by older versions. Review those configurations in place or recreate the profile before using it across trust boundaries.
 
-The state and profile directories have mode 0700. The database, backup files, and checkpoint exports use mode 0600. Native Codex manages its own files inside each profile home. Database backups contain account names, bindings, settings, and cached usage. Treat checkpoints as sensitive text. They can include paths, project notes, instructions, and conversation snippets. Review them before sending or sharing. The checkpoint capture only collects fields selected by the user, bounded Git status, and limited native text excerpts. It excludes raw logs, tool output, binary data, and attachments. The wrapper reports sanitized errors and has no telemetry or account-management log containing credentials.
+Wrapper-owned state directories are private to the OS user. The database, backups and checkpoint exports use mode 0600. Backups can contain profile labels, identity digests, settings and cached usage. Checkpoints can include paths, notes, instructions and explicitly requested native conversation excerpts. Keep local exports and backups in private storage. Retirement calls native sign-out and retains local history. Uninstall retains local state and any sign-ins still active.
 
-Removal invokes native sign-out for the specified profile and clears its cached usage. The retired history directory stays intact. Uninstall only removes the wrapper executable and its package. To retire a profile and revoke its saved sign-in, run `dualcodex remove` before package removal.
+Checkpoint files are local review material. The wrapper does not forward their contents into Codex. The App Server account record can verify the identity but does not provide a durable workspace identifier across the supported versions. Before manually entering any summary, check the active workspace in the native client. Use only content you have authority to share with the destination. Keep managed-workspace transcripts within the workspace's data-handling rules.
 
-The project is for accounts you own and are authorized to use. Account selection is manual and each account retains its own limits. [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/)
+Use authorized accounts with their own entitlements. Never switch profiles to circumvent rate limits, restrictions, or subscription rules. [OpenAI Terms of Use](https://openai.com/en-US/policies/terms-of-use/) · [Codex authentication](https://learn.chatgpt.com/docs/auth#credential-storage)
+
+## Verifiable builds
+
+Build from a trusted Git revision in a clean checkout using stable uv 0.13.4 or newer:
+
+```sh
+uv build --build-constraints src/dualcodex/build-constraints.txt --require-hashes
+(cd dist && shasum -a 256 ./*.whl ./*.tar.gz > SHA256SUMS)
+```
+
+Release maintainers should authenticate the tag or release provenance and publish `SHA256SUMS` under their control. Verify that source and release provenance before trusting the expected digest. The installer and updater stage wheel bytes privately and check the supplied digest before installation. They accept only the project's package name. Source build dependencies are pinned by version and digest. Installing the resulting wheel runs offline. Use a trusted local Git revision when building from source. [uv security advisory](https://github.com/astral-sh/uv/security/advisories/GHSA-hq85-5cpj-mr62)
