@@ -33,14 +33,13 @@ class PackageTests(unittest.TestCase):
             sentinel = native_home / "history"
             sentinel.write_text("existing Codex history")
             env = {
-                **os.environ,
+                **{key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
                 "UV_TOOL_DIR": str(base / "tools"),
                 "UV_TOOL_BIN_DIR": str(base / "bin"),
                 "DUALCODEX_HOME": str(store.root),
                 "CODEX_HOME": str(native_home),
             }
-            binary = base / "bin/terminal-profile-handoff"
-            legacy = base / "bin/dualcodex"
+            binary = base / "bin/dualcodex"
 
             def run(*args, code=0, overrides=None):
                 process = subprocess.run(
@@ -68,7 +67,7 @@ class PackageTests(unittest.TestCase):
             )
             self.assertFalse(binary.exists())
             run(str(PROJECT / "install.sh"))
-            self.assertTrue(legacy.exists())
+            self.assertTrue(binary.exists())
             self.assertEqual(
                 json.loads(run(str(binary), "status", "--json"))["active_account"],
                 "Fixture",
@@ -91,7 +90,7 @@ class PackageTests(unittest.TestCase):
                 str(source / "src/dualcodex/build-constraints.txt"),
                 "--out-dir", str(base), str(source),
             )
-            wheel = base / "terminal_profile_handoff-2.0.1-py3-none-any.whl"
+            wheel = base / "dualcodex-2.0.1-py3-none-any.whl"
             with wheel.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             self.assertIn("--sha256", run(str(binary), "update", str(wheel), code=1))
@@ -105,9 +104,9 @@ class PackageTests(unittest.TestCase):
                 run(str(binary), "update", str(wheel), "--sha256", "0" * 64, code=1),
             )
             self.assertEqual(len(list(store.backups.glob("*.sqlite3"))), 0)
-            self.assertEqual(run(str(binary), "--version").strip(), "terminal-profile-handoff 2.0.0")
+            self.assertEqual(run(str(binary), "--version").strip(), "dualcodex 2.0.0")
             run(str(binary), "update", str(wheel), "--sha256", digest)
-            self.assertEqual(run(str(binary), "--version").strip(), "terminal-profile-handoff 2.0.1")
+            self.assertEqual(run(str(binary), "--version").strip(), "dualcodex 2.0.1")
             self.assertEqual(
                 json.loads(run(str(binary), "status", "--json"))["active_account"],
                 "Fixture",
@@ -116,7 +115,6 @@ class PackageTests(unittest.TestCase):
 
             run(str(PROJECT / "uninstall.sh"))
             self.assertFalse(binary.exists())
-            self.assertFalse(legacy.exists())
             self.assertEqual(store.settings()["active"], profile)
             self.assertEqual(sentinel.read_text(), "existing Codex history")
 

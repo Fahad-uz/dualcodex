@@ -13,7 +13,7 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path
 
-PACKAGE = "terminal-profile-handoff"
+PACKAGE = "dualcodex"
 MIN_UV = (0, 13, 4)
 UV_VERSION = re.compile(r"uv (\d{1,6})\.(\d{1,6})\.(\d{1,6})(?: \([^\r\n]*\))?")
 UV_ENV_NAMES = {"UV_CACHE_DIR", "UV_TOOL_DIR", "UV_TOOL_BIN_DIR"}
@@ -51,7 +51,7 @@ def trusted_inputs(source, expected_digest):
         except (OSError, ValueError, AttributeError):
             name = None
         if name != PACKAGE:
-            raise InstallError("Supply a trusted Terminal Profile Handoff source checkout.")
+            raise InstallError("Supply a trusted DualCodex source checkout.")
     elif source.is_file() and source.suffix == ".whl":
         if expected_digest is None or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_digest):
             raise InstallError("Supply --sha256 with the wheel's verified SHA-256 digest.")
@@ -117,7 +117,7 @@ def validate_wheel(wheel):
                     return
     except (OSError, ValueError, zipfile.BadZipFile):
         pass
-    raise InstallError("The wheel is not a Terminal Profile Handoff build.")
+    raise InstallError("The wheel is not a DualCodex build.")
 
 
 def main():
@@ -130,7 +130,7 @@ def main():
         source = trusted_inputs(options.source, options.sha256)
         install_build(uv, source, options.sha256)
     except (InstallError, OSError, subprocess.CalledProcessError) as error:
-        print(f"terminal-profile-handoff: {error}", file=sys.stderr)
+        print(f"dualcodex: {error}", file=sys.stderr)
         return 1
     return 0
 

@@ -10,35 +10,35 @@ from pathlib import Path
 from . import __version__
 from .errors import DualCodexError
 
-HELP = """Terminal Profile Handoff manages separate ChatGPT sign-ins for Codex CLI.
+HELP = """DualCodex manages separate ChatGPT sign-ins for Codex CLI.
 
-  terminal-profile-handoff [CODEX ARGS]          Launch native Codex for the selected account
-  terminal-profile-handoff setup [NAME]          Configure the first account
-  terminal-profile-handoff add NAME              Register another account with official sign-in
-  terminal-profile-handoff login NAME            Reconnect a registered account
-  terminal-profile-handoff accounts              List accounts and the selection
-  terminal-profile-handoff switch NAME           Explicitly change the selected account
-  terminal-profile-handoff rename NAME NEW       Change an account label
-  terminal-profile-handoff remove NAME           Sign out and retire a profile
-  terminal-profile-handoff status                Display selection and configuration
-  terminal-profile-handoff usage                 Show usage for all accounts
-  terminal-profile-handoff sessions              List sessions in the selected profile
-  terminal-profile-handoff resume [CODEX ARGS]    Open the native resume picker or resume a session
-  terminal-profile-handoff checkpoint            Save or inspect a project checkpoint
-  terminal-profile-handoff start [CODEX ARGS]     Forward all arguments to native Codex
-  terminal-profile-handoff start --checkpoint    Start a new session with approved project context
-  terminal-profile-handoff doctor                Diagnose the local setup
-  terminal-profile-handoff config                Read or change wrapper settings
-  terminal-profile-handoff update SOURCE         Install a verified local wrapper build
-  terminal-profile-handoff help [COMMAND]        Show command help
+  dualcodex [CODEX ARGS]          Launch native Codex for the selected account
+  dualcodex setup [NAME]          Configure the first account
+  dualcodex add NAME              Register another account with official sign-in
+  dualcodex login NAME            Reconnect a registered account
+  dualcodex accounts              List accounts and the selection
+  dualcodex switch NAME           Explicitly change the selected account
+  dualcodex rename NAME NEW       Change an account label
+  dualcodex remove NAME           Sign out and retire a profile
+  dualcodex status                Display selection and configuration
+  dualcodex usage                 Show usage for all accounts
+  dualcodex sessions              List sessions in the selected profile
+  dualcodex resume [CODEX ARGS]    Open the native resume picker or resume a session
+  dualcodex checkpoint            Save or inspect a project checkpoint
+  dualcodex start [CODEX ARGS]     Forward all arguments to native Codex
+  dualcodex start --checkpoint    Review notes and optionally open an empty Codex session
+  dualcodex doctor                Diagnose the local setup
+  dualcodex config                Read or change wrapper settings
+  dualcodex update SOURCE         Install a verified local wrapper build
+  dualcodex help [COMMAND]        Show command help
 
-Use terminal-profile-handoff start --help for the native Codex flags.
+Use dualcodex start --help for the native Codex flags.
 """
 
 
 def parser(command, description):
     return argparse.ArgumentParser(
-        prog=f"terminal-profile-handoff {command}", description=description, allow_abbrev=False
+        prog=f"dualcodex {command}", description=description, allow_abbrev=False
     )
 
 
@@ -567,9 +567,12 @@ def review_checkpoint(args, store, native):
     p.add_argument("path", type=Path)
     p.add_argument("--approve", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--cd", type=Path, help="Independently choose the intended project directory")
+    p.add_argument("--open", action="store_true", help="Ask before opening an empty native session")
     options = p.parse_args(args)
     if options.approve:
-        raise DualCodexError("Automatic checkpoint submission has been removed. Review locally with --cd DIR.")
+        raise DualCodexError("Automatic checkpoint submission is unavailable. Review locally with --cd DIR.")
+    if options.open and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise DualCodexError("--open requires an interactive terminal. Omit it for local review in a script.")
     if options.cd is None:
         raise DualCodexError("Choose the intended project directory with --cd DIR.")
     cwd = options.cd.expanduser().resolve()
@@ -585,10 +588,13 @@ def review_checkpoint(args, store, native):
 
     source = load_checkpoint(options.path)
     print(f"Local review for {current.name} in {terminal_text(cwd)}")
-    print("Start Codex separately after checking the workspace in the native client.")
-    print("Share only a summary you are authorized to submit.")
+    print("Check the workspace in native Codex before manually sharing an authorized summary.")
     lines = review_text(source, notes_only=True).splitlines()
     print("\n".join(terminal_text(line) for line in lines))
+    if options.open:
+        answer = input("\nOpen an empty Codex session in this directory? [y/N] ")
+        if answer.strip().lower() in {"y", "yes"}:
+            native.launch(current, [], cwd=cwd, action="Opening an empty Codex session")
 
 
 def dispatch(argv):
@@ -605,7 +611,7 @@ def dispatch(argv):
     else:
         command, args = argv[0], argv[1:]
     if command in ("--version", "-V"):
-        print(f"terminal-profile-handoff {__version__}")
+        print(f"dualcodex {__version__}")
         return
     if command in ("help", "-h", "--help"):
         if not args:

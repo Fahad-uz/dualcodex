@@ -3,7 +3,7 @@ requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "terminal-profile-handoff"
+name = "dualcodex"
 version = "2.0.0"
 description = "Manage separate ChatGPT sign-ins around the native Codex CLI"
 readme = "README.md"
@@ -19,11 +19,10 @@ classifiers = [
 ]
 
 [project.scripts]
-terminal-profile-handoff = "dualcodex.cli:main"
 dualcodex = "dualcodex.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dualcodex"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/README.md", "/LICENSE", "/install.sh", "/uninstall.sh", "/pyproject.toml"]
+include = ["/src", "/tests", "/docs", "/README.md", "/LICENSE", "/SECURITY.md", "/install.sh", "/uninstall.sh", "/pyproject.toml"]

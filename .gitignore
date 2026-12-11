@@ -4,3 +4,23 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+
+# Local credentials, account state, and exports
+.env
+.env.*
+.codex/
+.dualcodex/
+.codex-global-state.json
+auth.json
+config.toml
+history.jsonl
+profiles/
+sessions/
+archived_sessions/
+checkpoints/
+exports/
+checkpoint*.json
+handover*.json
+*.sqlite*
+*.db
+*.db-*

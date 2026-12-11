@@ -1,28 +1,28 @@
 # Command reference
 
-Use `terminal-profile-handoff help` for the wrapper command list and `terminal-profile-handoff help COMMAND` for a specific command. `terminal-profile-handoff start --help` shows the native flags. If a native command shares a name with a wrapper command, use `terminal-profile-handoff start NATIVE_COMMAND ...` to forward it.
+Use `dualcodex help` for the wrapper command list and `dualcodex help COMMAND` for a specific command. `dualcodex start --help` shows the native flags. If a native command shares a name with a wrapper command, use `dualcodex start NATIVE_COMMAND ...` to forward it.
 
 | Command | Behavior |
 | --- | --- |
-| `terminal-profile-handoff [ARGS]` | Launches official Codex for the selected account from the current directory. |
-| `terminal-profile-handoff start [ARGS]` | Forwards arguments exactly as entered, including `--`, model and sandbox options, images, and native subcommands. |
-| `terminal-profile-handoff setup [NAME]` | Registers the first account. The default name is Main. Run `switch` to select it after sign-in. |
-| `terminal-profile-handoff add [NAME]` | Registers another account. Omit the name for an interactive prompt. Supports `--device-auth`, `--credentials file`, and one of `--template CODEX_HOME` or `--clean`. Setup supports the same options. |
-| `terminal-profile-handoff login NAME` | Reconnects a profile to its registered ChatGPT identity. `--verify` checks a completed OAuth flow without repeating it. |
-| `terminal-profile-handoff accounts [--all] [--json]` | Lists accounts and the selection. `--all` includes retired profiles and the paths to their retained homes. |
-| `terminal-profile-handoff switch NAME` | Records the selected profile for future launches. Account names are case-insensitive. |
-| `terminal-profile-handoff rename NAME NEW` | Changes the label and keeps its selection, history, and credentials tied to the same profile. |
-| `terminal-profile-handoff remove NAME` | Confirms removal, signs out using native Codex, and retains the home for recovery. Use `--yes` for scripts. Use `--clear-active` to explicitly clear the selection when removing the active account. |
-| `terminal-profile-handoff status [--json]` | Shows the selection, profile state, and configuration location. |
-| `terminal-profile-handoff usage [--refresh] [--watch]` | Shows cached usage by default. Supports `--interval SECONDS`, `--plain`, and `--json`. Watch with JSON produces one JSON record per sample. In the interactive dashboard, use the arrows or `j` and `k` to scroll, `r` to refresh, and `q` to quit. |
-| `terminal-profile-handoff sessions` | Lists authorized sessions in the selected home. Supports `--cwd DIR`, `--archived`, `--all-sources`, `--limit N`, `--cursor CURSOR`, and `--json`. |
-| `terminal-profile-handoff resume [ARGS]` | Verifies the registered account and runs native `codex resume`. Use the picker, an explicit session UUID, or native options such as `--last`, `--all`, and `--include-non-interactive`. |
-| `terminal-profile-handoff checkpoint [save] [OPTIONS]` | Creates a private checkpoint at `--output FILE` or in the default checkpoint directory. |
-| `terminal-profile-handoff checkpoint show FILE` | Displays the saved working directory and contents locally. |
-| `terminal-profile-handoff start --checkpoint FILE --cd DIR` | Verifies the selected account and displays user-authored notes locally for a directory you choose. Open a new native session separately. |
-| `terminal-profile-handoff doctor [--json]` | Reports native version, local authentication, and profile configuration. |
-| `terminal-profile-handoff config` | Shows settings. Supports `--codex PATH`, `--reset-codex`, `--interval SECONDS`, `--stale-after SECONDS`, `--backup [FILE]`, and `--json`. |
-| `terminal-profile-handoff update SOURCE` | Backs up the database and reinstalls from trusted local source or a wheel. Wheels require `--sha256 DIGEST` from a verified release. |
+| `dualcodex [ARGS]` | Launches official Codex for the selected account from the current directory. |
+| `dualcodex start [ARGS]` | Forwards arguments exactly as entered, including `--`, model and sandbox options, images, and native subcommands. |
+| `dualcodex setup [NAME]` | Registers the first account. The default name is Main. Run `switch` to select it after sign-in. |
+| `dualcodex add [NAME]` | Registers another account. Omit the name for an interactive prompt. Supports `--device-auth`, `--credentials file`, and one of `--template CODEX_HOME` or `--clean`. Setup supports the same options. |
+| `dualcodex login NAME` | Reconnects a profile to its registered ChatGPT identity. `--verify` checks a completed OAuth flow without repeating it. |
+| `dualcodex accounts [--all] [--json]` | Lists accounts and the selection. `--all` includes retired profiles and the paths to their retained homes. |
+| `dualcodex switch NAME` | Records the selected profile for future launches. Account names are case-insensitive. |
+| `dualcodex rename NAME NEW` | Changes the label and keeps its selection, history, and credentials tied to the same profile. |
+| `dualcodex remove NAME` | Confirms removal, signs out using native Codex, and retains the home for recovery. Use `--yes` for scripts. Use `--clear-active` to explicitly clear the selection when removing the active account. |
+| `dualcodex status [--json]` | Shows the selection, profile state, and configuration location. |
+| `dualcodex usage [--refresh] [--watch]` | Shows cached usage by default. Supports `--interval SECONDS`, `--plain`, and `--json`. Watch with JSON produces one JSON record per sample. In the interactive dashboard, use the arrows or `j` and `k` to scroll, `r` to refresh, and `q` to quit. |
+| `dualcodex sessions` | Lists authorized sessions in the selected home. Supports `--cwd DIR`, `--archived`, `--all-sources`, `--limit N`, `--cursor CURSOR`, and `--json`. |
+| `dualcodex resume [ARGS]` | Verifies the registered account and runs native `codex resume`. Use the picker, an explicit session UUID, or native options such as `--last`, `--all`, and `--include-non-interactive`. |
+| `dualcodex checkpoint [save] [OPTIONS]` | Creates a private checkpoint at `--output FILE` or in the default checkpoint directory. |
+| `dualcodex checkpoint show FILE` | Displays the saved working directory and contents locally. |
+| `dualcodex start --checkpoint FILE --cd DIR [--open]` | Verifies the selected account and displays user-authored notes locally for a directory you choose. In a terminal, `--open` asks for confirmation, rechecks the account, and opens an empty native session. |
+| `dualcodex doctor [--json]` | Reports native version, local authentication, and profile configuration. |
+| `dualcodex config` | Shows settings. Supports `--codex PATH`, `--reset-codex`, `--interval SECONDS`, `--stale-after SECONDS`, `--backup [FILE]`, and `--json`. |
+| `dualcodex update SOURCE` | Backs up the database and reinstalls from trusted local source or a wheel. Wheels require `--sha256 DIGEST` from a verified release. |
 
 ## Checkpoint options
 

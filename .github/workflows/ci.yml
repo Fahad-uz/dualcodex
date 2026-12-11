@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Checksums from Astral's release assets for each runner architecture.
+          - os: ubuntu-24.04
+            python: '3.11'
+            uv: '0.13.4'
+            uv-sha256: 2b428396f12572d4429cf210ca234dd599a33b3af0958a4d5ed569d63e3f344f
+          - os: macos-15
+            python: '3.11'
+            uv: '0.13.4'
+            uv-sha256: e0b1d4743ce64c55d9f0f4a444afa6b81125680070ee04e853fcd0f6c1ebf8f1
+          - os: ubuntu-24.04
+            python: '3.14'
+            uv: '0.13.14'
+            uv-sha256: 7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595
+          - os: macos-15
+            python: '3.14'
+            uv: '0.13.14'
+            uv-sha256: 698daab0890891db80485b6f400c1952b322c651f0a2a0213ce933da91e6a368
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ matrix.uv }}
+          checksum: ${{ matrix.uv-sha256 }}
+          require-checksums: true
+          enable-cache: false
+      - name: Reject tracked local state
+        run: |
+          tracked=$(git ls-files -ci --exclude-per-directory=.gitignore)
+          if [ -n "$tracked" ]; then
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
+      - name: Run fixtures and isolated package lifecycle
+        run: |
+          export PYTHONPATH="$PWD/src"
+          DUALCODEX_PACKAGE_TESTS=1 python -m unittest discover -s tests -v
+          sh -n install.sh
+          sh -n uninstall.sh
+      - name: Build wheel and source archive
+        run: uv build --python "$(command -v python)" --build-constraints src/dualcodex/build-constraints.txt --require-hashes

@@ -404,10 +404,16 @@ class CommandTests(unittest.TestCase):
         self.assertIn("Implemented the project skeleton.", saved)
         self.assertNotIn("dummy-sensitive-value", saved)
         self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
+        full_review, _ = self.call("checkpoint", "show", str(destination))
+        self.assertIn("Implemented the project skeleton.", full_review)
+        self.assertIn("Check test coverage", full_review)
         self.call("start", "--checkpoint", str(destination), code=1)
         self.call("switch", "Secondary")
-        self.call("start", "--checkpoint", str(destination), "--approve", code=1)
-        output, _ = self.call("start", "--checkpoint", str(destination), "--cd", str(self.base))
+        review_args = ("start", "--checkpoint", str(destination), "--cd", str(self.base))
+        for flag in ("--approve", "--open"):
+            output, _ = self.call(*review_args, flag, code=1)
+            self.assertNotIn("Add validation", output)
+        output, _ = self.call(*review_args)
         self.assertIn("Add validation", output)
         self.assertIn(str(self.base.resolve()), output)
         self.assertIn("Secondary", output)
@@ -417,21 +423,80 @@ class CommandTests(unittest.TestCase):
         self.call("checkpoint", "--output", str(destination), code=1)
         self.assertEqual(destination.read_text(), saved)
 
+    def test_interactive_checkpoint_opens_empty_session_after_identity_recheck(self):
+        self.connect_two()
+        checkpoint = self.base / "checkpoint.json"
+        notes = self.base / "notes.md"
+        notes.write_text("A private checkpoint note.")
+        self.call("checkpoint", "--notes", str(notes), "--output", str(checkpoint))
+        profile = Path(self.accounts()["Main"]["home"])
+        credential = profile / ".mock-identity"
+        target = self.base / "selected project"
+        target.mkdir()
+        args = [
+            *self.cmd, "start", "--checkpoint", str(checkpoint),
+            "--cd", str(target), "--open",
+        ]
+
+        for answer, identity, code in (
+            (b"n\n", "main", 0),
+            (b"y\n", "different", 1),
+            (b"y\n", "main", 17),
+        ):
+            with self.subTest(answer=answer, identity=identity):
+                credential.write_text("main")
+                master, slave = pty.openpty()
+                with subprocess.Popen(
+                    args, stdin=slave, stdout=slave, stderr=slave,
+                    cwd=self.project, env=self.env,
+                ) as process:
+                    os.close(slave)
+                    try:
+                        output = bytearray()
+                        deadline = time.monotonic() + 8
+                        while b"[y/N]" not in output and time.monotonic() < deadline:
+                            if select.select([master], [], [], 0.1)[0]:
+                                output.extend(os.read(master, 4096))
+                        self.assertIn(b"[y/N]", output)
+                        self.assertIn(b"A private checkpoint note.", output)
+                        self.assertIn(os.fsencode(target.resolve()), output)
+                        credential.write_text(identity)
+                        os.write(master, answer)
+                        self.assertEqual(process.wait(timeout=8), code)
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                        os.close(master)
+
+        launches = [event for event in self.events() if "launch" in event]
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(launches[0]["launch"], [])
+        self.assertEqual(launches[0]["home"], str(profile))
+        self.assertEqual(launches[0]["cwd"], str(target.resolve()))
+        self.assertTrue(launches[0]["stdin_is_tty"])
+        self.assertNotIn("A private checkpoint note.", self.trace.read_text())
+
     def test_launch_and_checkpoint_review_require_the_registered_identity(self):
         self.connect_two()
         self.call("start", code=17)
         checkpoint = self.base / "checkpoint.json"
         self.call("checkpoint", "--output", str(checkpoint))
         home = Path(self.accounts()["Main"]["home"])
-        (home / ".mock-identity").write_text("different")
-        for args in (
-            ["start"], ["resume", "--last"],
-            ["start", "--checkpoint", str(checkpoint), "--cd", str(self.project)],
-        ):
-            with self.subTest(args=args):
-                output, error = self.call(*args, code=1)
-                self.assertIn("stored sign-in does not match", error)
-                self.assertNotIn("Local review", output)
+        credential = home / ".mock-identity"
+        for identity in ("different", None):
+            if identity is None:
+                credential.unlink()
+            else:
+                credential.write_text(identity)
+            for args in (
+                ["start"], ["resume", "--last"],
+                ["start", "--checkpoint", str(checkpoint), "--cd", str(self.project)],
+            ):
+                with self.subTest(identity=identity, args=args):
+                    output, error = self.call(*args, code=1)
+                    if identity is not None:
+                        self.assertIn("stored sign-in does not match", error)
+                    self.assertNotIn("Local review", output)
         self.assertEqual(sum("launch" in event for event in self.events()), 1)
 
     def test_failed_authentication_identity_mismatch_and_recovery(self):

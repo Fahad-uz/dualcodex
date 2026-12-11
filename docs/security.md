@@ -6,15 +6,19 @@ New profiles start clean. Explicit templates copy only the reviewed Boolean disp
 
 Wrapper-owned state directories are private to the OS user. The database, backups and checkpoint exports use mode 0600. Backups can contain profile labels, identity digests, settings and cached usage. Checkpoints can include paths, notes, instructions and explicitly requested native conversation excerpts. Keep local exports and backups in private storage. Retirement calls native sign-out and retains local history. Uninstall retains local state and any sign-ins still active.
 
-Checkpoint files are local review material. The wrapper does not forward their contents into Codex. The App Server account record can verify the identity but does not provide a durable workspace identifier across the supported versions. Before manually entering any summary, check the active workspace in the native client. Use only content you have authority to share with the destination. Keep managed-workspace transcripts within the workspace's data-handling rules.
+Checkpoint files are local review material. The optional interactive opener starts an empty native session in an independently chosen directory. Before manually entering a summary, check the active workspace in the native client and confirm that both the source and destination policies allow sharing it. Keep managed-workspace transcripts within the workspace's data-handling rules.
+
+`forced_chatgpt_workspace_id` limits native sign-in to a workspace. It does not authorize transfer from a source workspace. The stable App Server account response can verify the user identity but lacks an authoritative workspace ID in the tested versions. Codex 0.175.0 documents an experimental workspace-routing snapshot. App Server `turn/start` can receive prompt text over stdio, but its documented parameters do not condition the send on the authenticated user and workspace from a previous read. Automatic checkpoint submission remains unavailable. [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference) · [Codex 0.175.0 workspace routing](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server/README.md#selected-workspace-routing) · [App Server turn API](https://learn.chatgpt.com/docs/app-server#start-a-turn)
 
 Use authorized accounts with their own entitlements. Never switch profiles to circumvent rate limits, restrictions, or subscription rules. [OpenAI Terms of Use](https://openai.com/en-US/policies/terms-of-use/) · [Codex authentication](https://learn.chatgpt.com/docs/auth#credential-storage)
 
 ## Verifiable builds
 
-Build from a trusted Git revision in a clean checkout using stable uv 0.13.4 or newer:
+Build from a verified release tag in a clean checkout using stable uv 0.13.4 or newer:
 
 ```sh
+git verify-tag "$RELEASE_TAG"
+git switch --detach "$RELEASE_TAG"
 uv build --build-constraints src/dualcodex/build-constraints.txt --require-hashes
 (cd dist && shasum -a 256 ./*.whl ./*.tar.gz > SHA256SUMS)
 ```

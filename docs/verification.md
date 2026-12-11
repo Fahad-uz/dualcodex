@@ -2,7 +2,11 @@
 
 ## Automated account and usage checks
 
-The process-level suite uses a fixture Codex executable. It covers independent sign-in state for two identities, duplicate identity rejection, manual selection across launches, renaming, removal recovery, default clean provisioning and allowlisted template review, native argument forwarding, terminal input and signals, usage normalization and caching, stale data, backoff, checkpoint review without submission, and concurrent usage refresh while a profile is busy.
+The process-level suite uses a fixture Codex executable. It covers independent sign-in state for two identities, duplicate identity rejection, manual selection across launches, renaming, removal recovery, default clean provisioning and allowlisted template review, native argument forwarding, terminal input and signals, usage normalization and caching, stale data, backoff, and concurrent usage refresh while a profile is busy.
+
+Checkpoint regressions cover full local inspection, notes-only review for a chosen directory, refusal of the legacy approval flag and interactive launch from a script, and rejection of absent or mismatched identity. The terminal fixture checks that confirmation opens an empty session in the chosen directory, after another identity check. The fixture records native arguments and App Server requests so the test can verify that neither contains checkpoint text.
+
+The GitHub Actions matrix is configured for macOS arm64 and Ubuntu x64 with Python 3.11 and 3.14. It runs process fixtures and package lifecycle checks, checks for tracked runtime paths, and builds the wheel and source archive with hash-pinned dependencies.
 
 ## Native Codex checks
 

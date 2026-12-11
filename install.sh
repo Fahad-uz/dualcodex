@@ -10,4 +10,4 @@ if [ "$#" -eq 0 ]; then
     set -- "$root"
 fi
 python3 -I "$root/src/dualcodex/installer.py" "$@"
-printf '%s\n' 'Run terminal-profile-handoff setup to connect an authorized ChatGPT account.'
+printf '%s\n' 'Run dualcodex setup to connect an authorized ChatGPT account.'
