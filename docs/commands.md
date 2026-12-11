@@ -16,13 +16,13 @@ Use `dualcodex help` for the wrapper command list and `dualcodex help COMMAND` f
 | `dualcodex status [--json]` | Shows the selection, profile state, and configuration location. |
 | `dualcodex usage [--refresh] [--watch]` | Shows cached usage by default. Supports `--interval SECONDS`, `--plain`, and `--json`. Watch with JSON produces one JSON record per sample. In the interactive dashboard, use the arrows or `j` and `k` to scroll, `r` to refresh, and `q` to quit. |
 | `dualcodex sessions` | Lists authorized sessions in the selected home. Supports `--cwd DIR`, `--archived`, `--all-sources`, `--limit N`, `--cursor CURSOR`, and `--json`. |
-| `dualcodex resume [ARGS]` | Runs native `codex resume`. Use the picker, an explicit session UUID, or native options such as `--last`, `--all`, and `--include-non-interactive`. |
+| `dualcodex resume [ARGS]` | Verifies the registered account and runs native `codex resume`. Use the picker, an explicit session UUID, or native options such as `--last`, `--all`, and `--include-non-interactive`. |
 | `dualcodex checkpoint [save] [OPTIONS]` | Creates a private checkpoint at `--output FILE` or in the default checkpoint directory. |
-| `dualcodex checkpoint show FILE` | Displays the working directory and the context up for approval. |
-| `dualcodex start --checkpoint FILE` | Opens a new interactive Codex session after review and approval. Use `--approve` for a reviewed file in a script and `--cd DIR` to select another working directory. |
+| `dualcodex checkpoint show FILE` | Displays the saved working directory and contents locally. |
+| `dualcodex start --checkpoint FILE --cd DIR [--open]` | Verifies the selected account and displays user-authored notes locally for a directory you choose. In a terminal, `--open` asks for confirmation, rechecks the account, and opens an empty native session. |
 | `dualcodex doctor [--json]` | Reports native version, local authentication, and profile configuration. |
 | `dualcodex config` | Shows settings. Supports `--codex PATH`, `--reset-codex`, `--interval SECONDS`, `--stale-after SECONDS`, `--backup [FILE]`, and `--json`. |
-| `dualcodex update SOURCE` | Backs up the database and reinstalls the wrapper from a trusted local source directory or wheel using uv. |
+| `dualcodex update SOURCE` | Backs up the database and reinstalls from trusted local source or a wheel. Wheels require `--sha256 DIGEST` from a verified release. |
 
 ## Checkpoint options
 

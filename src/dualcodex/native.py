@@ -147,7 +147,12 @@ class Native:
         return "unknown"
 
     def launch(self, profile, args, *, cwd=None, action=None):
+        from .accounts import verified_account
+        from .rpc import profile_connection
+
         with self.lock(profile, exclusive=False, ready=True) as (current, fd):
+            with profile_connection(self, current) as client:
+                verified_account(client, current)
             executable = self.binary()
             if cwd is not None:
                 os.chdir(cwd)

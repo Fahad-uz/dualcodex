@@ -1,149 +1,60 @@
 import hashlib
 import os
 import secrets
-import shutil
 import sqlite3
-import stat
-import tempfile
-from pathlib import Path
+import tomllib
 
 from .errors import DualCodexError, ProtocolError
 from .rpc import profile_connection, read_account
-from .storage import Profile, account_name, sync_directory
+from .storage import Profile, account_name, sync_directory, verify_private_file, write_new
 
-TEMPLATE_ITEMS = (
-    "AGENTS.md",
-    "AGENTS.override.md",
-    "agents",
-    "hooks.json",
-    "rules",
-    "skills",
-    "themes",
-    "prompts",
-    "permissions",
-    "plugins/cache",
-)
-ISOLATED_PATHS = ("sqlite_home", "log_dir")
-OPENAI_ENDPOINTS = {
-    "chatgpt_base_url": "https://chatgpt.com/backend-api",
-    "openai_base_url": "https://api.openai.com/v1",
-}
-SKIPPED_NAMES = {".git", ".credentials.json", "auth.json", ".env", ".oauth"}
 READY_MARKER = ".dualcodex-prepared"
+TEMPLATE_TUI_OPTIONS = ("animations", "show_tooltips")
 
 
-def copy_asset(source, target):
+def template_preferences(path):
+    from .continuity import read_text
+
+    config = path.expanduser() / "config.toml"
+    if config.is_symlink() or not config.is_file():
+        raise DualCodexError("Choose a template directory with a regular config.toml.")
     try:
-        mode = source.lstat().st_mode
-    except FileNotFoundError:
+        tui = tomllib.loads(read_text(config, 192 * 1024)).get("tui", {})
+    except tomllib.TOMLDecodeError:
+        raise DualCodexError("The template contains invalid TOML.") from None
+    if not isinstance(tui, dict):
+        return {}
+    return {
+        option: tui[option]
+        for option in TEMPLATE_TUI_OPTIONS
+        if type(tui.get(option)) is bool
+    }
+
+
+def prepare(home, backend, preferences):
+    marker = home / READY_MARKER
+    if marker.is_file():
         return
-    if source.name in SKIPPED_NAMES:
-        return
-    if stat.S_ISDIR(mode):
-        target.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for entry in source.iterdir():
-            copy_asset(entry, target / entry.name)
-    elif stat.S_ISREG(mode):
-        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        shutil.copyfile(source, target, follow_symlinks=False)
-        if target.is_symlink():
-            target.unlink()
-        else:
-            target.chmod(0o700 if mode & stat.S_IXUSR else 0o600)
-
-
-def native_config(path, target, backend, template, home):
-    import tomlkit
-    from tomlkit.exceptions import ParseError
-
-    try:
-        data = (
-            tomlkit.parse(path.read_text(encoding="utf-8"))
-            if path
-            else tomlkit.document()
-        )
-    except (UnicodeError, ParseError):
-        raise DualCodexError(
-            f"Cannot copy the native configuration at {path}. Correct it or use --clean."
-        ) from None
-
-    for key in ISOLATED_PATHS:
-        data.pop(key, None)
-    for key, expected in OPENAI_ENDPOINTS.items():
-        if key in data and str(data[key]).rstrip("/") != expected:
+    config = home / "config.toml"
+    lines = [
+        f'cli_auth_credentials_store = "{backend}"',
+        'forced_login_method = "chatgpt"',
+    ]
+    if preferences:
+        lines.extend(("", "[tui]"))
+        lines.extend(f"{key} = {str(value).lower()}" for key, value in preferences.items())
+    contents = "\n".join(lines) + "\n"
+    if config.exists():
+        verify_private_file(config)
+        if config.read_bytes() != contents.encode():
             raise DualCodexError(
-                f"The template sets {key}. Use a template with official account endpoints or use --clean."
+                "This unfinished profile has an existing configuration. Retire it and create a clean profile."
             )
-    data["cli_auth_credentials_store"] = backend
-
-    if template:
-        old = str(template) + os.sep
-        new = str(home) + os.sep
-
-        def rebase_config_paths(container):
-            if isinstance(container, dict):
-                values = container.items()
-            elif isinstance(container, list):
-                values = enumerate(container)
-            else:
-                return
-            for key, value in list(values):
-                if isinstance(value, str) and value.startswith(old):
-                    suffix = value.removeprefix(old)
-                    if any(
-                        suffix == item or suffix.startswith(item + "/")
-                        for item in TEMPLATE_ITEMS
-                    ):
-                        container[key] = new + suffix
-                else:
-                    rebase_config_paths(value)
-
-        rebase_config_paths(data)
-    target.write_text(tomlkit.dumps(data), encoding="utf-8")
-    target.chmod(0o600)
-
-
-def prepare(home, backend, template):
-    if (home / READY_MARKER).is_file():
-        return
-    if template:
-        template = template.expanduser().resolve()
-        if not template.is_dir():
-            raise DualCodexError(
-                f"Native configuration template is missing at {template}."
-            )
-        if (
-            home == template
-            or home.is_relative_to(template)
-            or template.is_relative_to(home)
-        ):
-            raise DualCodexError(
-                "Choose a template outside the managed profile directory."
-            )
-    with tempfile.TemporaryDirectory(prefix=".prepare-", dir=home) as tmp:
-        staging = Path(tmp)
-        sources = {}
-        if template:
-            for item in TEMPLATE_ITEMS:
-                source = template / item
-                if source.resolve().is_relative_to(template):
-                    copy_asset(source, staging / item)
-            for source in (template / "config.toml", *template.glob("*.config.toml")):
-                if source.is_file() and not source.is_symlink():
-                    sources[source.name] = source
-        for name in sorted(sources.keys() | {"config.toml"}):
-            native_config(sources.get(name), staging / name, backend, template, home)
-        for item in staging.iterdir():
-            destination = home / item.name
-            if destination.is_dir() and not destination.is_symlink():
-                # A previous interrupted preparation may have finished copying this item.
-                continue
-            os.replace(item, destination)
-        fd = os.open(
-            home / READY_MARKER, os.O_CREAT | os.O_NOFOLLOW | os.O_WRONLY, 0o600
-        )
-        os.close(fd)
-        sync_directory(home)
+    else:
+        write_new(config, lambda temporary: temporary.write_text(contents, encoding="utf-8"))
+    fd = os.open(marker, os.O_CREAT | os.O_NOFOLLOW | os.O_WRONLY, 0o600)
+    os.close(fd)
+    sync_directory(home)
 
 
 def identity_hash(value, *, email=False):
@@ -165,7 +76,10 @@ def same_identity(profile, user_hash, email_hash):
 
 def verified_account(client, profile):
     account, user_id = read_account(client)
-    if not same_identity(profile, *identity(account, user_id)):
+    user_hash, email_hash = identity(account, user_id)
+    if (profile.user_hash and not user_hash) or not same_identity(
+        profile, user_hash, email_hash
+    ):
         raise ProtocolError(
             f"The stored sign-in does not match {profile.name}. Reconnect its original account.",
             kind="auth",

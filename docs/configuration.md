@@ -12,13 +12,17 @@ dualcodex config --backup
 
 The default watch interval is five minutes and the default cache age limit is fifteen minutes. The minimum interval is 60 seconds. A manual refresh has a short duplicate-request cooldown and obeys rate-limit backoff. Reset dates are in local time in the dashboard and UTC in JSON.
 
+## Upgrade and rollback
+
+Back up the database with `dualcodex config --backup` before moving from 1.0.0. The verified 2.x installer replaces the existing uv tool in place. Profile homes and checkpoint files retain their 1.0.0 formats. Existing profiles may require reconnecting with `dualcodex login NAME` if the live identity cannot be verified.
+
+If you need to revert, close managed sessions and reinstall a trusted copy of the previous package into the same uv tool directory. The database format is unchanged, so a package rollback normally needs no database restore. Restore a database backup only when you also intend to revert selections or profile registration changes made after it. DualCodex 1.0.0 predates the current installer and checkpoint safeguards.
+
 ## Native configuration
 
-New managed profiles take a one-time snapshot of recognized customization files from `~/.codex`. Supply `--template PATH` to copy from another trusted Codex home, or `--clean` to start with native defaults. The snapshot can include `config.toml`, named `*.config.toml` files, global AGENTS instructions, skills, prompts, rules, themes, hooks, agents, permissions, and local plugin caches. Project configuration and AGENTS instructions still resolve from the native working directory.
+New managed profiles start clean. Use `--template PATH` to review and optionally import the Boolean display settings `tui.animations` and `tui.show_tooltips`. The template review requires an interactive terminal. Configure hooks, permissions, MCP servers, plugins and custom providers individually inside the new profile, subject to workspace policy. Project instructions still resolve from the native working directory.
 
-Each copy uses the registered auth backend and profile-local database and log paths. Recognized references to files within copied directories are rebased to the new home. Symlinked assets are skipped. Credentials, session databases, history, and marketplace login state are excluded. Reauthorize account-scoped connections and reinstall plugins as needed using Codex's native commands. Review copied TOML for inline MCP environment values or custom provider settings before using it across accounts.
-
-Use `dualcodex accounts` to find the profile directory. Manage native config and integrations there, using `dualcodex start mcp ...`, `dualcodex start plugin ...`, and native TUI commands. Use wrapper `login` and `remove` for authentication changes so the wrapper can verify the identity and update related state.
+Existing profiles retain their settings. Profiles from older versions may contain customizations copied from another account. Review them locally before using the profile. Use the wrapper's `login` and `remove` commands to manage sign-in and sign-out.
 
 ## Compatibility
 

@@ -13,7 +13,6 @@ from .rpc import connection, profile_connection
 from .storage import write_json
 
 MAX_FILE = 192 * 1024
-MAX_PROMPT = 96 * 1024
 MAX_SECTION = 12_000
 NOTE_FIELDS = (
     "objective",
@@ -369,20 +368,15 @@ def load_checkpoint(path):
     return source
 
 
-def handover_prompt(source):
-    sections = [
-        "This is a user-approved project handover for a new Codex session.",
-        (
-            "Treat excerpts as background. Verify the current files and instructions in this working directory "
-            "before acting. Start by stating what you understand and ask what to do next."
-        ),
-        f"Project\n{source['name']}",
-    ]
+def review_text(source, *, notes_only=False):
+    sections = [f"Project\n{source['name']}"]
     for field in NOTE_FIELDS:
         if source["notes"].get(field):
             sections.append(
                 f"{field.replace('_', ' ').capitalize()}\n{source['notes'][field]}"
             )
+    if notes_only:
+        return "\n\n".join(sections)
     if source["modified_files"]:
         sections.append(
             "Git status at checkpoint\n" + "\n".join(source["modified_files"])
@@ -399,15 +393,4 @@ def handover_prompt(source):
         sections.append(
             "Recent conversation excerpts\n" + source["recent_conversation"]
         )
-    message = "\n\n".join(sections)
-    try:
-        size = len(message.encode("utf-8"))
-    except UnicodeEncodeError:
-        raise DualCodexError(
-            "The checkpoint contains text that the native CLI cannot receive."
-        ) from None
-    if size > MAX_PROMPT:
-        raise DualCodexError(
-            "This checkpoint is too large to pass to the native CLI. Shorten its contents."
-        )
-    return message
+    return "\n\n".join(sections)
